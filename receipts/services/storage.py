@@ -38,8 +38,20 @@ def ensure_bucket(client=None, bucket: str | None = None) -> str:
         code = exc.response.get("Error", {}).get("Code", "")
         status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
         if code in {"404", "NoSuchBucket"} or status == 404:
-            client.create_bucket(Bucket=bucket)
-            logger.info("Created bucket %s on RustFS", bucket)
+            try:
+                client.create_bucket(Bucket=bucket)
+                logger.info("Created bucket %s on RustFS", bucket)
+            except ClientError as create_exc:
+                create_code = create_exc.response.get("Error", {}).get("Code", "")
+                create_status = create_exc.response.get(
+                    "ResponseMetadata",
+                    {},
+                ).get("HTTPStatusCode")
+                if (
+                    create_code not in {"BucketAlreadyExists", "BucketAlreadyOwnedByYou"}
+                    and create_status != 409
+                ):
+                    raise
         else:
             raise
     return bucket
