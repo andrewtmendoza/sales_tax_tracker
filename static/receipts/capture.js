@@ -1,3 +1,4 @@
+const OFFLINE_STATUS_REQUEST = 'OFFLINE_STATUS';
 const OFFLINE_REQUIRED_PATHS = ['/capture/'];
 
 document.addEventListener('alpine:init', () => {
@@ -14,10 +15,14 @@ document.addEventListener('alpine:init', () => {
     processingUpload: false,
 
     async init() {
-      this.db = await this.openDb();
-      await this.refreshQueue();
       this.monitorOfflineReady();
       await this.refreshOfflineReady();
+      try {
+        this.db = await this.openDb();
+        await this.refreshQueue();
+      } catch (error) {
+        this.status = 'Local storage is unavailable on this device.';
+      }
       window.addEventListener('online', async () => {
         await this.resumeSyncIfPossible();
       });
@@ -56,12 +61,39 @@ document.addEventListener('alpine:init', () => {
         return;
       }
       try {
-        await navigator.serviceWorker.ready;
+        const report = await this.requestOfflineStatus();
+        if (report) {
+          this.offlineReadyState = report.offlineReady ? 'ready' : 'checking';
+          return;
+        }
         const matches = await Promise.all(this.offlineCoreAssets().map((path) => caches.match(path)));
         this.offlineReadyState = matches.every(Boolean) ? 'ready' : 'checking';
       } catch (error) {
         this.offlineReadyState = 'checking';
       }
+    },
+
+    async requestOfflineStatus() {
+      const registration = await navigator.serviceWorker.ready;
+      const worker = (
+        registration.active
+        || registration.waiting
+        || registration.installing
+        || navigator.serviceWorker.controller
+      );
+      if (!worker || typeof MessageChannel === 'undefined') return null;
+
+      return new Promise((resolve, reject) => {
+        const channel = new MessageChannel();
+        const timeout = window.setTimeout(() => reject(new Error('offline status timeout')), 2000);
+
+        channel.port1.onmessage = (event) => {
+          window.clearTimeout(timeout);
+          resolve(event.data ?? null);
+        };
+
+        worker.postMessage({ type: OFFLINE_STATUS_REQUEST }, [channel.port2]);
+      });
     },
 
     offlineReadyText() {
@@ -71,25 +103,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     offlineCoreAssets() {
-      const sameOriginPath = (value) => {
-        if (!value) return '';
-        try {
-          const url = new URL(value, window.location.origin);
-          if (url.origin !== window.location.origin) return '';
-          return `${url.pathname}${url.search}`;
-        } catch (error) {
-          return '';
-        }
-      };
-
-      const assetPaths = [
-        ...OFFLINE_REQUIRED_PATHS,
-        ...Array.from(document.querySelectorAll('link[href], script[src]')).map((element) => (
-          element instanceof HTMLLinkElement ? element.href : element.src
-        )),
-      ].map(sameOriginPath).filter(Boolean);
-
-      return [...new Set(assetPaths)];
+      return OFFLINE_REQUIRED_PATHS;
     },
 
     async resumeSyncIfPossible() {

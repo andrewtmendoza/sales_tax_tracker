@@ -413,7 +413,7 @@ def test_manifest_route(client):
     assert body["name"] == "Sales Tax Tracker"
     assert body["start_url"] == "/capture/"
     assert body["display"] == "standalone"
-    assert body["icons"][0]["src"] == "/static/pwa/icon.svg"
+    assert body["icons"][0]["src"] == staticfiles_storage.url("pwa/icon.svg")
 
 
 def test_service_worker_route(client):
@@ -422,7 +422,7 @@ def test_service_worker_route(client):
     assert response["content-type"].startswith("application/javascript")
     assert response["Service-Worker-Allowed"] == "/"
     content = response.content.decode()
-    assert "salt-helper-v8" in content
+    assert "salt-helper-v9" in content
     assert "NAVIGATION_TIMEOUT_MS = 2000" in content
     assert "DASHBOARD_TIMEOUT_MS = 8000" in content
     assert "CAPTURE_PATH = \"/capture/\"" in content
@@ -445,6 +445,8 @@ def test_service_worker_route(client):
     assert "url.origin === self.location.origin" in content
     assert "caches.match(CAPTURE_PATH)" in content
     assert "isInitialDashboardLaunch" in content
+    assert "offlineStatusReport" in content
+    assert "event.data?.type !== 'OFFLINE_STATUS'" in content
 
 
 @pytest.mark.django_db
@@ -482,8 +484,8 @@ def test_health_route_is_public(anonymous_client):
 def test_capture_script_contains_required_offline_primitives(client):
     content = (settings.BASE_DIR / "static" / "receipts" / "capture.js").read_text()
     assert "OFFLINE_REQUIRED_PATHS" in content
-    assert "document.querySelectorAll('link[href], script[src]')" in content
-    assert "HTMLLinkElement" in content
+    assert "OFFLINE_STATUS_REQUEST" in content
+    assert "new MessageChannel()" in content
     assert "indexedDB.open('salt-helper-receipts'" in content
     assert "navigator.serviceWorker.ready" in content
     assert "Offline ready" in content
@@ -498,6 +500,7 @@ def test_capture_script_contains_required_offline_primitives(client):
     assert "xhr.upload.onprogress" in content
     assert "Upload complete. Reading receipt details" in content
     assert "Server unreachable. Receipt saved locally." in content
+    assert "Local storage is unavailable on this device." in content
 
 
 def test_capture_styles_use_emerald_theme_accents():
