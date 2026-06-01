@@ -9,13 +9,13 @@ from botocore.exceptions import ClientError
 from receipts.services import storage
 
 
-def _client_error(code: str, status: int = 404) -> ClientError:
+def _client_error(code: str, status: int = 404, operation_name: str = "HeadBucket") -> ClientError:
     return ClientError(
         {
             "Error": {"Code": code, "Message": "missing"},
             "ResponseMetadata": {"HTTPStatusCode": status},
         },
-        "HeadBucket",
+        operation_name,
     )
 
 
@@ -39,6 +39,21 @@ def test_ensure_bucket_reraises_other_errors():
     client.head_bucket.side_effect = _client_error("AccessDenied", 403)
     with pytest.raises(ClientError):
         storage.ensure_bucket(client=client, bucket="receipts")
+
+
+def test_ensure_bucket_ignores_create_race_when_bucket_already_exists():
+    client = MagicMock()
+    client.head_bucket.side_effect = _client_error("404", 404)
+    client.create_bucket.side_effect = _client_error(
+        "BucketAlreadyOwnedByYou",
+        409,
+        operation_name="CreateBucket",
+    )
+
+    bucket = storage.ensure_bucket(client=client, bucket="receipts")
+
+    assert bucket == "receipts"
+    client.create_bucket.assert_called_once_with(Bucket="receipts")
 
 
 def test_upload_image_calls_put_object():

@@ -9,6 +9,10 @@
 - Create/apply migrations outside Docker with `uv run python manage.py makemigrations` and `uv run python manage.py migrate`.
 - `pyrightconfig.json` exists, but `pyright` is not listed in `pyproject.toml`; do not assume `uv run pyright` works unless the tool is installed separately.
 
+## Git Workflow
+- `develop` is a protected branch. Do not push directly to `develop`; create a topic branch, open a PR into `develop`, wait for required `checks`, then merge through GitHub.
+- When waiting on protected-branch checks, prefer `gh pr checks PR_NUMBER --required --watch --interval 30` so non-required queued checks do not block the workflow.
+
 ## Architecture
 - This is a Django 5.1 app managed by `uv`; the project package is `sales_tax_tracker` and the main app is `receipts`.
 - HTML routes live in `receipts/urls.py`: dashboard at `/`, capture page at `/capture/`, manifest and service worker routes at the root.
@@ -22,7 +26,7 @@
 - Normal runtime defaults to Postgres on `localhost`; tests use `sales_tax_tracker.test_settings` from `pytest.ini` and switch to in-memory SQLite.
 - Receipt extraction config is controlled by `RECEIPT_LLM_RESPONSES_URL`, `RECEIPT_LLM_API_KEY`, `RECEIPT_LLM_MODEL`, and `RECEIPT_LLM_TIMEOUT_SECONDS`.
 - Tests mock storage/LLM boundaries where needed, so `uv run pytest` should not require RustFS, Postgres, or a live LLM gateway.
-- Docker Compose provides Postgres, RustFS, a one-shot bucket initializer, and the Django web service. RustFS has separate internal and browser-facing endpoints: `RUSTFS_ENDPOINT_URL` and `RUSTFS_PUBLIC_ENDPOINT_URL`.
+- Docker Compose provides Postgres, RustFS, and the Django web service. The app lazily ensures the RustFS/S3 bucket exists on upload. RustFS has separate internal and browser-facing endpoints: `RUSTFS_ENDPOINT_URL` and `RUSTFS_PUBLIC_ENDPOINT_URL`.
 
 ## Frontend Notes
 - There is no Node build pipeline. Templates use CDN Tailwind, DaisyUI, HTMX, and Alpine from `templates/base.html`.

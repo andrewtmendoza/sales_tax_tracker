@@ -242,7 +242,7 @@ def web_manifest(request):
             "theme_color": "#0c885f",
             "icons": [
                 {
-                    "src": "/static/pwa/icon.svg",
+                    "src": staticfiles_storage.url("pwa/icon.svg"),
                     "sizes": "any",
                     "type": "image/svg+xml",
                     "purpose": "any maskable",
@@ -266,7 +266,7 @@ def service_worker(request):
         staticfiles_storage.url("pwa/icon.svg"),
     ]
     js = """
-const CACHE_NAME = 'salt-helper-v8';
+const CACHE_NAME = 'salt-helper-v9';
 const NAVIGATION_TIMEOUT_MS = 2000;
 const DASHBOARD_TIMEOUT_MS = 8000;
 const CAPTURE_PATH = <<CAPTURE_PATH>>;
@@ -495,6 +495,16 @@ async function handleCachedGet(event, request, url) {
   }
 }
 
+async function offlineStatusReport() {
+  const cached = await Promise.all(CORE_ASSETS.map((asset) => caches.match(asset)));
+  const missing = CORE_ASSETS.filter((_, index) => !cached[index]);
+  return {
+    type: 'OFFLINE_STATUS',
+    offlineReady: missing.length === 0,
+    missing,
+  };
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)));
   self.skipWaiting();
@@ -518,6 +528,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(handleCachedGet(event, request, url));
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'OFFLINE_STATUS') return;
+  event.waitUntil(
+    offlineStatusReport().then((report) => {
+      if (event.ports[0]) {
+        event.ports[0].postMessage(report);
+      }
+    })
+  );
 });
 """.strip()
     js = js.replace("<<CAPTURE_PATH>>", json.dumps(capture_path))

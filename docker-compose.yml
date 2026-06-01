@@ -40,18 +40,6 @@ services:
       retries: 10
       start_period: 30s
 
-  rustfs-init:
-    <<: *env_file
-    image: amazon/aws-cli:2.17.0
-    depends_on:
-      rustfs:
-        condition: service_healthy
-    entrypoint: ["/bin/sh"]
-    command:
-      - "-c"
-      - "export AWS_ACCESS_KEY_ID=\"$RUSTFS_ACCESS_KEY\" AWS_SECRET_ACCESS_KEY=\"$RUSTFS_SECRET_KEY\" AWS_DEFAULT_REGION=\"$RUSTFS_REGION\" && aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket \"$RUSTFS_BUCKET\" 2>/dev/null || aws --endpoint-url http://rustfs:9000 s3 mb \"s3://$RUSTFS_BUCKET\""
-    restart: "no"
-
   web:
     <<: *env_file
     image: ${WEB_IMAGE:-ghcr.io/andrewtmendoza/sales_tax_tracker:latest}
@@ -63,8 +51,6 @@ services:
         condition: service_healthy
       rustfs:
         condition: service_healthy
-      rustfs-init:
-        condition: service_completed_successfully
     ports:
       - "${WEB_BIND_ADDRESS:-127.0.0.1}:8000:8000"
     healthcheck:

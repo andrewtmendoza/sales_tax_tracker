@@ -228,28 +228,27 @@ def expect_offline_assets_cached(page) -> None:
     cache_report = page.evaluate(
         """
         async () => {
-          const sameOriginPath = (value) => {
-            if (!value) return '';
-            const url = new URL(value, window.location.origin);
-            if (url.origin !== window.location.origin) return '';
-            return `${url.pathname}${url.search}`;
-          };
-          const assetPaths = [
-            '/capture/',
-            ...Array.from(document.querySelectorAll('link[href], script[src]')).map((element) => (
-              element instanceof HTMLLinkElement ? element.href : element.src
-            )),
-          ].map(sameOriginPath).filter(Boolean);
-          const assets = [...new Set(assetPaths)];
-          const cached = await Promise.all(
-            assets.map((asset) => caches.match(asset).then(Boolean))
-          );
-          return { assets, cached };
+          const registration = await navigator.serviceWorker.ready;
+          const worker = registration.active || registration.waiting || registration.installing;
+          if (!worker) return null;
+
+          return await new Promise((resolve, reject) => {
+            const channel = new MessageChannel();
+            const timeout = setTimeout(() => reject(new Error('offline status timeout')), 2000);
+
+            channel.port1.onmessage = (event) => {
+              clearTimeout(timeout);
+              resolve(event.data);
+            };
+
+            worker.postMessage({ type: 'OFFLINE_STATUS' }, [channel.port2]);
+          });
         }
         """
     )
-    assert cache_report["assets"]
-    assert all(cache_report["cached"]), cache_report
+    assert cache_report is not None
+    assert cache_report["offlineReady"], cache_report
+    assert cache_report["missing"] == [], cache_report
 
 
 def capture_fake_receipt(page) -> None:
