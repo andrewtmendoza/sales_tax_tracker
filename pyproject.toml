@@ -3,12 +3,12 @@ name = "sales-tax-tracker"
 version = "0.2.3"
 requires-python = ">=3.12"
 dependencies = [
-    "boto3>=1.43.14",
-    "django>=5.1,<5.2",
+    "boto3>=1.43.40",
+    "django>=5.2.15,<5.3",
     "django-htmx>=1.27",
     "django-ninja>=1.6.2",
     "gunicorn>=26.0.0",
-    "pillow>=12.2.0",
+    "pillow>=12.3.0",
     "psycopg[binary]>=3.3.4",
     "python-dotenv>=1.2.2",
     "requests>=2.34.2",
